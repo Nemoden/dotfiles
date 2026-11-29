@@ -30,7 +30,8 @@ effort_rank() {
     esac
 }
 if [ -n "$EFFORT" ]; then
-    SETTINGS_EFFORT=$(jq -r '.effortLevel // empty' ~/.claude/settings.json 2>/dev/null)
+    MODEL_ID=$(echo "$input" | jq -r '.model.id? // empty')
+    SETTINGS_EFFORT=$(jq -r --arg m "$MODEL_ID" '.modelSettings[$m].effortLevel // .effortLevel // empty' ~/.claude/settings.json 2>/dev/null)
     [ "$(effort_rank "$SETTINGS_EFFORT")" -gt "$(effort_rank "$EFFORT")" ] && EFFORT="$SETTINGS_EFFORT"
 fi
 CWD=$(echo "$input" | jq -r '.cwd // .workspace.current_dir // "?"')

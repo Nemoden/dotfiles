@@ -23,22 +23,13 @@ MODEL=$(echo "$input" | jq -r '
   end
 ')
 EFFORT=$(echo "$input" | jq -r '.effort.level // empty')
-# Claude Code flickers xhigh→high; use settings as floor (JSON wins if higher)
-effort_rank() {
-    case "$1" in
-        low) echo 1;; medium) echo 2;; high) echo 3;; xhigh) echo 4;; max) echo 5;; *) echo 0;;
-    esac
-}
-if [ -n "$EFFORT" ]; then
-    MODEL_ID=$(echo "$input" | jq -r '.model.id? // empty')
-    SETTINGS_EFFORT=$(jq -r --arg m "$MODEL_ID" '.modelSettings[$m].effortLevel // .effortLevel // empty' ~/.claude/settings.json 2>/dev/null)
-    [ "$(effort_rank "$SETTINGS_EFFORT")" -gt "$(effort_rank "$EFFORT")" ] && EFFORT="$SETTINGS_EFFORT"
-fi
 CWD=$(echo "$input" | jq -r '.cwd // .workspace.current_dir // "?"')
 COST=$(echo "$input" | jq -r '.cost.total_cost_usd // 0')
 CTX_USED_PCT=$(echo "$input" | jq -r '.context_window.used_percentage // empty')
 CTX_SIZE=$(echo "$input" | jq -r '.context_window.context_window_size // empty')
 SESSION_ID=$(echo "$input" | jq -r '.session_id // empty')
+# TEMP (APG-403): log every render to check if effort.level still flickers xhigh->high
+printf '%s %s %s %s\n' "$(date +%FT%T)" "$SESSION_ID" "$(echo "$input" | jq -r '.model.id // empty')" "$EFFORT" >> /tmp/claude-effort-probe.log
 TRANSCRIPT=$(echo "$input" | jq -r '.transcript_path // empty')
 # /branch writes forkedFrom.sessionId on the first transcript lines; plain sessions have none
 PARENT_ID=""

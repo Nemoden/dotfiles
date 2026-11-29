@@ -28,8 +28,6 @@ COST=$(echo "$input" | jq -r '.cost.total_cost_usd // 0')
 CTX_USED_PCT=$(echo "$input" | jq -r '.context_window.used_percentage // empty')
 CTX_SIZE=$(echo "$input" | jq -r '.context_window.context_window_size // empty')
 SESSION_ID=$(echo "$input" | jq -r '.session_id // empty')
-# TEMP (APG-403): log every render to check if effort.level still flickers xhigh->high
-printf '%s %s %s %s\n' "$(date +%FT%T)" "$SESSION_ID" "$(echo "$input" | jq -r '.model.id // empty')" "$EFFORT" >> /tmp/claude-effort-probe.log
 TRANSCRIPT=$(echo "$input" | jq -r '.transcript_path // empty')
 # /branch writes forkedFrom.sessionId on the first transcript lines; plain sessions have none
 PARENT_ID=""

@@ -36,6 +36,8 @@ In rough order of severity:
 5. External JSON, HTTP body or cross-service payload accepted without a validating parse.
 6. Missing hints on a new signature, when the type is knowable.
 7. A name that lies about its type: `id` holding an object, `count` holding a list.
+8. A field described away from its annotation: a field table in the class docstring, or a trailing `#` comment.
+9. Positional construction of a dataclass or model with three or more fields.
 
 ## What not to flag
 
@@ -60,19 +62,80 @@ The format is forced only when the type IS the wire shape: a `TypedDict` fed str
 
 **Semantics come from the producer.** A value's type is what it is, not what its readers need. A consumer that behaves the same on a hash, a counter or a timestamp tells you about the consumer, not the value. Counting call sites that compare or sort answers "what breaks if I change this?", not "what is this?".
 
-## Document the fields that lie
+## Field meaning goes in the annotation
 
-Non-obvious field knowledge goes in the **class docstring**. A trailing `#` comment reaches nothing: LSP hover, `help()` and generated docs all read `__doc__` and none read comments. Document only fields whose names hide something: an opaque ID behind a human-sounding name, a value mutated outside this code path, a field that doubles as a key seed.
+Each field is described in one place: its own annotation. Whoever lands on the field, human or agent, has the whole fact on that line with no second lookup, and a renamed or deleted field takes its description with it. Pick one form per field, by the kind of fact:
+
+| The fact is | Write |
+|---|---|
+| a closed set of values | `t.Literal[...]` or an `Enum` |
+| a unit, a format or an ID grammar | `t.NewType`, per the ladder |
+| prose no type can hold: where the value comes from, what it is not, what changes it | `t.Annotated[T, "the fact"]` |
+| already said by the field name | the plain type |
+
+A note holds only what the field name and the type leave unsaid. `weight: t.Annotated[Grams, "weight in grams"]` repeats its own type and `recipient: t.Annotated[str, "who receives the parcel"]` repeats its own name: they are `weight: Grams` and `recipient: str`.
+
+A class with a field table in its docstring:
 
 ```python
-class ShareRecord(t.TypedDict):
-    """Row written to the shares table on create.
+@dataclass(frozen=True)
+class Shipment:
+    """One parcel handed to a carrier.
 
-    created_by      Cognito sub, not a username or email.
-    last_batch_ts   Equal to created_at at create, then moves on every
-                    add-items call while created_at stays put.
+    code      The carrier's tracking code, not our order number.
+    weight    Grams.
+    status    "booked", "in_transit" or "delivered".
+    eta       The carrier's estimate. Moves on every scan event.
     """
+    code: str
+    weight: int
+    status: str
+    eta: datetime
+    recipient: str
 ```
+
+The same class with each fact in the annotation:
+
+```python
+Grams = t.NewType("Grams", int)
+
+
+@dataclass(frozen=True, kw_only=True)
+class Shipment:
+    code: t.Annotated[str, "the carrier's tracking code, not our order number"]
+    weight: Grams
+    status: t.Literal["booked", "in_transit", "delivered"]
+    eta: t.Annotated[datetime, "the carrier's estimate; moves on every scan event"]
+    recipient: str
+```
+
+No docstring is left: the table moved into the annotations, and "One parcel handed to a carrier" only repeated the class name. Write a class docstring for a fact about the whole object that no field holds, for example which table the row is written to.
+
+What reads an `Annotated` note: the source, and the runtime through `t.get_type_hints(Shipment, include_extras=True)`. A type checker ignores it and editor hover shows the bare type. On a pydantic model write the note as `pydantic.Field(description="...")` inside `Annotated`, and it also reaches the JSON schema.
+
+## Name every argument at construction
+
+A dataclass or model with three or more fields is built with keyword arguments: a single call, and every row of a table of them. The call gets longer and reads without the class open. Nobody looks up the definition to learn what the third string is, and two swapped values of the same type are visible. No checker catches that swap.
+
+Positional:
+
+```python
+Shipment("ZX-4471", Grams(1250), "booked", datetime(2026, 3, 2, tzinfo=UTC), "A. Okafor")
+```
+
+Named:
+
+```python
+Shipment(
+    code="ZX-4471",
+    weight=Grams(1250),
+    status="booked",
+    eta=datetime(2026, 3, 2, tzinfo=UTC),
+    recipient="A. Okafor",
+)
+```
+
+`kw_only=True` on a new dataclass enforces it: a positional call raises `TypeError` and fails the checker. On an existing class it is a behaviour change, so enumerate the construction sites first.
 
 ## Behaviour changes hiding in a "refactor"
 

@@ -36,7 +36,7 @@ In rough order of severity:
 5. External JSON, HTTP body or cross-service payload accepted without a validating parse.
 6. Missing hints on a new signature, when the type is knowable.
 7. A name that lies about its type: `id` holding an object, `count` holding a list.
-8. A field described away from its annotation: a field table in the class docstring, or a trailing `#` comment.
+8. Field knowledge in a trailing `#` comment, or in a docstring field table on a new class.
 9. Positional construction of a dataclass or model with three or more fields.
 
 ## What not to flag
@@ -64,7 +64,7 @@ The format is forced only when the type IS the wire shape: a `TypedDict` fed str
 
 ## Field meaning goes in the annotation
 
-Each field is described in one place: its own annotation. Whoever lands on the field, human or agent, has the whole fact on that line with no second lookup, and a renamed or deleted field takes its description with it. Pick one form per field, by the kind of fact:
+Describe each field in one place. The first choice is its own annotation: whoever lands on the field, human or agent, has the whole fact on that line with no second lookup, and a renamed or deleted field takes its description with it. Pick one form per field, by the kind of fact:
 
 | The fact is | Write |
 |---|---|
@@ -111,7 +111,34 @@ class Shipment:
 
 No docstring is left: the table moved into the annotations, and "One parcel handed to a carrier" only repeated the class name. Write a class docstring for a fact about the whole object that no field holds, for example which table the row is written to.
 
-What reads an `Annotated` note: the source, and the runtime through `t.get_type_hints(Shipment, include_extras=True)`. A type checker ignores it and editor hover shows the bare type. On a pydantic model write the note as `pydantic.Field(description="...")` inside `Annotated`, and it also reaches the JSON schema.
+On a pydantic model write the note as `pydantic.Field(description="...")` inside `Annotated`, and it also reaches the JSON schema.
+
+**The second choice is the class docstring.** Where the surrounding code already describes fields in class docstrings, keep that form, and give a new field a row there: one class, one form.
+
+```python
+class OrderRecord(t.TypedDict):
+    """Row written to the orders table on create.
+
+    placed_by      Account ID from the identity provider, not a username or email.
+    last_item_ts   Equal to created_at at create, then moves on every
+                   add-items call while created_at stays put.
+    """
+    order_id: str
+    placed_by: str
+    created_at: IsoTimestamp
+    last_item_ts: IsoTimestamp
+```
+
+The table lists only the fields whose names hide something: an opaque ID behind a human-sounding name, a value changed outside this code path, a field that doubles as a key seed. `order_id: str` needs no row.
+
+**A trailing `#` comment is never the place.** It reaches no tool at all. What each form reaches, checked with pyright hover:
+
+| The fact sits in | Editor hover | Runtime |
+|---|---|---|
+| a named type (`Grams`, a `Literal`) | the field and every use of it | the type itself |
+| an `Annotated` note | nothing: hover shows the bare type | `t.get_type_hints(cls, include_extras=True)` |
+| the class docstring | the class name only. A field use such as `row["placed_by"]` shows nothing | `__doc__`, which `help()` reads |
+| a trailing `#` comment | nothing | nothing |
 
 ## Name every argument at construction
 

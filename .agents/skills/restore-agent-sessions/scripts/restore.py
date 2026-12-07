@@ -15,6 +15,7 @@ Format (snapshot.py writes all keys; a hand-written layout needs only name, pane
 
 A pane with a sid resumes it in cwd: `claude -r <sid>`, or with "command"
 "codex" `codex resume <sid>`, or with "command" "pi" `pi --session <session_file>`.
+With "launcher" "bili" the same command runs through billion-context: `bili claude -r <sid>`.
 A pane without a sid gets a shell in cwd, and its old command only shows in the
 plan. "split" puts a pane to the right of the previous one at that width;
 "layout" puts all panes back at their saved geometry. A tmux session that
@@ -27,6 +28,7 @@ import glob
 import json
 import os
 import shlex
+import shutil
 import subprocess
 import sys
 import time
@@ -45,10 +47,13 @@ def resume_cmd(pane):
     if not sid:
         return None
     if pane.get("command") == "codex":
-        return f"codex resume {sid}"
-    if pane.get("command") == "pi":
-        return f"pi --session {shlex.quote(pane.get('session_file') or sid)}"
-    return f"claude -r {sid}"
+        cmd = f"codex resume {sid}"
+    elif pane.get("command") == "pi":
+        cmd = f"pi --session {shlex.quote(pane.get('session_file') or sid)}"
+    else:
+        cmd = f"claude -r {sid}"
+    # bili passes the arguments after the tool name through to the tool.
+    return f"bili {cmd}" if pane.get("launcher") == "bili" else cmd
 
 
 def tmux(*args):
@@ -113,6 +118,8 @@ def main():
                     notes.append(f"{name}:{win['name']} {sid[:8]} is live already, left out")
                 elif not os.path.isdir(pane["cwd"]):
                     notes.append(f"{name}:{win['name']} {(sid or '-')[:8]} dir missing: {pane['cwd']}")
+                elif sid and pane.get("launcher") == "bili" and not shutil.which("bili"):
+                    notes.append(f"{name}:{win['name']} {sid[:8]} needs bili, which is not on PATH, left out")
                 else:
                     wanted.append(pane)
             if not wanted:

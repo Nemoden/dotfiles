@@ -99,7 +99,8 @@ def open_at_crash(paths, boot, min_burst=5):
 
 def scan_file(path):
     s = dict(sid=os.path.basename(path)[:-6], start_cwd=None, last_cwd=None, branch=None, name=None,
-             title=None, recap=None, entrypoint=None, last=None, human=0, slash=0, agent=0, exchanges=[])
+             title=None, recap=None, entrypoint=None, last=None, human=0, slash=0, agent=0, exchanges=[],
+             launcher=None)
     current = None
     for line in open(path, errors="ignore"):
         try:
@@ -117,6 +118,9 @@ def scan_file(path):
         t = d.get("type")
         if t == "system" and d.get("subtype") == "away_summary" and isinstance(d.get("content"), str):
             s["recap"] = re.sub(r"\s+", " ", d["content"])
+        # `bili claude` adds its MCP server, so its tools appear in the session's tool list.
+        if t == "attachment" and any(n.startswith("mcp__bili__") for n in (d.get("attachment") or {}).get("addedNames") or []):
+            s["launcher"] = "bili"
         if t == "ai-title":
             s["title"] = d.get("aiTitle")
         if d.get("customTitle"):
@@ -195,6 +199,7 @@ def main():
     for r in rows:
         short = lambda p: (p or "-").replace(home, "~")
         flags = ("LIVE " if r["live"] else "") + ("" if r["start_cwd_exists"] else "START-DIR-GONE ")
+        flags += "BILI " if r["launcher"] else ""
         flags += f"OPEN({r['open_at_crash']}) " if r["open_at_crash"] else "closed? "
         last_prompt = r["exchanges"][-1]["you"][:160] if r["exchanges"] else ""
         print(f"{r['sid']} | {r['last_local']} ({r['age_h']}h) | you={r['human']}+{r['slash']} agents={r['agent']} | {flags}"

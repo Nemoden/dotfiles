@@ -23,6 +23,9 @@ proportions. A pane that runs Claude Code, Codex or pi records its tool in
   pi      The record that pi-extension.ts (linked into ~/.pi/agent/extensions/)
           writes on each session start, or else the `pi --session <file>`
           command line. A pi pane also records "session_file".
+
+A tool started through billion-context (`bili claude`, `bili codex`, `bili pi`)
+also records "launcher": "bili", so restore.py resumes it through bili again.
 """
 import datetime as dt
 import glob
@@ -94,17 +97,30 @@ def pi_registry():
     return out
 
 
+def is_bili(args):
+    """True for the billion-context launcher (`bili claude`, run as `node .../bili claude`)."""
+    return any(os.path.basename(a) == "bili" for a in args.split()[:2])
+
+
 def agent_under(pid, procs):
-    """First Claude Code, Codex or pi process below pid, as (tool, args)."""
-    stack = [pid]
+    """First Claude Code, Codex or pi process below pid, as (tool, args, launcher).
+
+    launcher is "bili" when billion-context started the tool. bili compresses the
+    conversation on its way to the model, so the transcript can outgrow the
+    context window and only a resume through bili still fits.
+    """
+    stack: list[tuple[str, str | None]] = [(pid, None)]
     while stack:
-        p = stack.pop()
+        p, launcher = stack.pop()
         for child, (ppid, comm, args) in procs.items():
             if ppid != p:
                 continue
-            if os.path.basename(comm) in AGENTS:
-                return os.path.basename(comm), args
-            stack.append(child)
+            # ps cuts comm to 16 characters when args follows it, so /opt/homebrew/bin/claude
+            # (how bili starts claude) shows as /opt/homebrew/bi; args keeps the full path.
+            for name in (os.path.basename(comm), os.path.basename(args.split()[0]) if args else ""):
+                if name in AGENTS:
+                    return name, args, launcher
+            stack.append((child, launcher or ("bili" if is_bili(args) else None)))
     return None
 
 
@@ -138,9 +154,11 @@ def read_layout():
             "size": [int(f["window_width"]), int(f["window_height"])], "panes": []})
         pane = {"cwd": f["pane_current_path"], "sid": None, "command": f["pane_current_command"],
                 "active": f["pane_active"] == "1"}
-        tool, args = agent_under(f["pane_pid"], procs) or (None, "")
+        tool, args, launcher = agent_under(f["pane_pid"], procs) or (None, "", None)
         if tool:
             pane["command"] = tool
+        if launcher:
+            pane["launcher"] = launcher
         if f["pane_id"] in reg:
             pane["sid"], launch_dir, pane["claude_name"] = reg[f["pane_id"]]
             pane["cwd"] = launch_dir or pane["cwd"]

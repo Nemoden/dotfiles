@@ -17,6 +17,8 @@ A snapshot records each tmux session, window (name, order, pane geometry) and pa
 | Codex | the tmux pane title, which holds the thread id after `install` | `codex resume <id>` |
 | pi | the record that `pi-extension.ts` writes to `~/.cache/restore-agent-sessions/registry/` | `pi --session <file>` |
 
+A pane started through billion-context (`bili claude`, `bili codex`, `bili pi`) resumes through it again: `bili claude -r <id>`. bili compresses the conversation on its way to the model, so the transcript can outgrow the context window, and a plain `claude -r` may fail on it. The snapshot sees `bili` in the pane's process tree and records `"launcher": "bili"`.
+
 With no snapshot, `rebuild` gets the layout from the Claude session transcripts instead. `rebuild`, the resume message and the reply check work for Claude sessions only.
 
 To add another tool, use the restore-agent-sessions-add-agent skill.
@@ -49,10 +51,10 @@ Codex and pi windows that were open before the setup do not report their ids. Re
 ## Rebuild flow (no snapshot)
 
 1. Run `tmux ls` and `sysctl -n kern.boottime`. Existing tmux sessions get windows appended, and their current windows stay as they are.
-2. `scan.py --days 7 --exclude <own session id> --json OUT`. It prints each session with: `OPEN(burst)` (open at the crash: the newest same-second write burst before boot), `OPEN(active)` (written after that burst), `closed?`, `LIVE`, `START-DIR-GONE`, start dir, branch, Claude's own recap and the last prompt.
+2. `scan.py --days 7 --exclude <own session id> --json OUT`. It prints each session with: `OPEN(burst)` (open at the crash: the newest same-second write burst before boot), `OPEN(active)` (written after that burst), `closed?`, `LIVE`, `START-DIR-GONE`, `BILI` (started through billion-context: its tools are in the transcript), start dir, branch, Claude's own recap and the last prompt.
 3. Get old tmux names from the transcripts (`tmux session <name>`, `new-session -s`, `rename-window`).
 4. Propose a layout as in restore step 2, and STOP for the user's OK. Name the watchers, the forks (same `customTitle`) and the sessions with nothing pending.
-5. Write the layout file in the format at the top of `restore.py`. A watcher goes in a `"split": "25%"` pane to the right of its target.
+5. Write the layout file in the format at the top of `restore.py`. A watcher goes in a `"split": "25%"` pane to the right of its target. A `BILI` session gets `"launcher": "bili"`.
 6. Dry run, then run `restore.py`.
 
 ## After every restore
@@ -79,4 +81,5 @@ Codex and pi windows that were open before the setup do not report their ids. Re
 | A Codex hook reports the wrong pane | Codex runs hooks in one server process that all Codex windows share, with the environment of the window that started it | The snapshot reads the thread id from the pane title. Do not use Codex hooks for this |
 | Codex pane has no session id ("codex without a known session id") | The Codex window started before `install`, or it has no message yet, so no conversation file exists | Restart that Codex window. A window with no message has nothing to restore |
 | Codex shows "Update available" and waits | Codex checks for updates at start | Choose `2. Skip` (Down, Enter). Do not update during a restore |
+| Resumed session fails with "prompt is too long", or compacts at once | It ran under `bili claude`, and the restore ran plain `claude -r` | Resume with `bili claude -r <id>`. Snapshots and `scan.py` mark these sessions; a snapshot from before this check has no mark, so ask the user |
 | pi record stays after its pane closes | pi removes its record only on a clean exit | The snapshot removes the records of processes that no longer run |

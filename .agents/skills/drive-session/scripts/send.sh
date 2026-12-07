@@ -1,18 +1,22 @@
 #!/usr/bin/env bash
 # Type TEXT into a Claude Code pane and press Enter, only when the pane is idle.
-# Usage: send.sh [--wait SECS] [--dry-run] PANE TEXT
+# Usage: send.sh [--wait SECS] [--queue] [--dry-run] PANE TEXT
 #   PANE   tmux pane id (%85). Ids stay fixed for the pane's life.
-#   --wait retry every 60s up to SECS before giving up (default 0 = one try).
+#   --wait  retry every 60s up to SECS before giving up (default 0 = one try).
+#   --queue a working pane counts as ready: Claude Code queues the text and
+#           runs it when the turn ends (a queued /compact runs as a command).
+#           A draft, overlay or copy mode still blocks.
 # Exit: 0 sent, 3 not idle (reason on stderr), 2 pane gone,
 #       5 typed but not submitted cleanly (prompt cleared, reason on stderr).
 set -u
 # Caller may run inside a private tmux server; $TMUX would send bare `tmux` there.
 unset TMUX
 
-WAIT=0 DRY=0
+WAIT=0 DRY=0 QUEUE=0
 while [[ $# -gt 2 ]]; do
   case $1 in
     --wait) WAIT=$2; shift 2 ;;
+    --queue) QUEUE=1; shift ;;
     --dry-run) DRY=1; shift ;;
     *) echo "unknown flag $1" >&2; exit 64 ;;
   esac
@@ -29,9 +33,9 @@ is_idle() {
   # ESC[2m = dim = placeholder suggestion in prompt box, not a typed draft.
   s=$(tmux capture-pane -p -e -t "$PANE" 2>/dev/null \
     | perl -pe 's/\e\[2m.*?\e\[0m//g; s/\e\[[0-9;]*m//g') || { WHY="pane gone"; return 2; }
-  if grep -qE 'esc to interrupt|…[[:space:]]*\([0-9]+[ms]' <<<"$s"; then WHY="working"; return 1; fi
+  if (( ! QUEUE )) && grep -qE 'esc to interrupt|…[[:space:]]*\([0-9]+[ms]' <<<"$s"; then WHY="working"; return 1; fi
   if grep -qiE 'esc to (close|cancel)|do you want to proceed' <<<"$s"; then WHY="overlay or permission prompt open"; return 1; fi
-  if ! grep -qE '^❯[^[:alnum:]]{0,4}$' <<<"$s"; then WHY="typed draft in prompt"; return 1; fi
+  if ! grep -qE '^❯[^[:alnum:]]*$' <<<"$s"; then WHY="typed draft in prompt"; return 1; fi
 }
 
 tmux display -p -t "$PANE" '#{pane_id}' >/dev/null 2>&1 || { echo "pane gone" >&2; exit 2; }
@@ -49,7 +53,7 @@ prompt_line() {
     | perl -pe 's/\e\[2m.*?\e\[0m//g; s/\e\[[0-9;]*m//g; s/\xc2\xa0/ /g' \
     | grep -E '^❯' | tail -1
 }
-prompt_empty() { grep -qE '^❯[^[:alnum:]]{0,4}$' <<<"$(prompt_line)"; }
+prompt_empty() { grep -qE '^❯[^[:alnum:]]*$' <<<"$(prompt_line)"; }
 # C-u deletes one wrapped line only; a long text spans several.
 clear_prompt() {
   local i

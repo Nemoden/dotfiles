@@ -42,18 +42,24 @@ Start the watcher in the private tmux server so it survives your turns:
 ```bash
 SOCK=${TMPDIR:-/tmp}/claude-tmux-sockets/claude.sock; mkdir -p "$(dirname $SOCK)"
 tmux -S $SOCK new -d -s watch-<ID8> "bash <abs>/scripts/watch.sh --session-id <ID> --window <N> \
-  --threshold <P> --interval <SECS> --msg-file <abs>/scripts/compact-universal.txt --log <scratchpad>/watch-<ID8>.log [--dynamic]"
+  --threshold <P> --interval <MAX_SECS> --msg-file <abs>/scripts/compact-universal.txt [--dynamic]"
 ```
 
-For custom text, write it to `<scratchpad>/msg-<ID8>.txt` and pass that file.
+For custom text, write it to `~/.local/state/drive-session/msg-<ID8>.txt` and pass that file.
+
+**The watcher is the guarantee; it lives as long as the target session.** It exits only after 3 failed lookups in a row (the session is gone), so it outlives your session, your report job and a restart of the target in another pane. Everything it needs for days goes in `~/.local/state/drive-session/` (`$DRIVE_SESSION_STATE` overrides): the lock, the log `watch-<ID>.log`, and `watch-<ID>.cmd`, the exact command that restarts it. Never put a message file, a log or a script for a watcher in `/tmp` or the scratchpad: macOS deletes `/tmp` files that nobody touched for a few days. A message file read once at start goes first, and a manual send that reads it later sends text without `/compact`, as a chat message.
+
+**Check times adapt.** `--interval` is the longest gap. Below the threshold, the growth since the last check predicts when the threshold falls, and the next check comes at half that time (never sooner than `--min-interval`, default 120 s). With no growth figure yet (the first check, or the first check after a compact, when a session often re-reads its files in a burst), the next check comes after a third of `--interval`. A session that grows 25% in 30 minutes is then caught a few percent over the threshold, not 20% over. Over the threshold, the watcher tries every `--min-interval` until a compact is confirmed. Waits run against the wall clock in short sleeps, so a check missed while the laptop slept runs within 30 s of wake.
 
 `<ID8>` is the first 8 characters of the target session id. Other watchers can run on the same private tmux server, so every name comes from the target id: the tmux session, the message file, the log. Then a tmux name tells you which session a watcher drives, and a restart cannot kill a different watcher. Before you start, run `tmux -S $SOCK ls`. A watcher with a name like `compact-watch` does not show its target, so read its command with `tmux -S $SOCK list-panes -a -F '#{session_name} #{pane_start_command}'`.
 
-`watch.sh` holds a lock per target session id (`$TMPDIR/drive-session-locks/<ID>.pid`). A second watcher for the same id exits with code 4 and names the pid that holds the lock. That is correct: two watchers on one session both send `/compact`. Stop the old watcher first, or keep it. `--dry-run` skips the lock, so you can test next to a live watcher.
+`watch.sh` holds a lock per target session id (`~/.local/state/drive-session/locks/<ID>.pid`). A second watcher for the same id exits with code 4 and names the pid that holds the lock. That is correct: two watchers on one session both send `/compact`. Stop the old watcher first, or keep it. `--dry-run` skips the lock, so you can test next to a live watcher.
 
-Put the text in a file and pass `--msg-file`, so quotes in the text cannot break the command. The watcher reads the file once at start. To change the text, edit the file and restart the watcher. A restart moves the check times, so move the report cron too. Test first with `--once --dry-run`. The watcher finds the pane again from the registry on each check, so a session resumed in a new pane is still followed.
+Put the text in a file and pass `--msg-file`, so quotes in the text cannot break the command. The watcher reads the file once at start. To change the text, edit the file and restart the watcher. Test first with `--once --dry-run`. The watcher finds the pane again from the registry on each check, so a session resumed in a new pane is still followed.
 
-Checks run on a fixed schedule from the start time (start + k × interval), and after a `/compact` send the watcher logs `compact confirmed: pre -> post` or a WARNING. A logged `sent` line proves only that keys were typed. The compact ran only when a new `compact_boundary` row appears in the transcript. If the send arrived as pasted text or stayed in the prompt, the watcher logs a WARNING and retries once after the session is idle again.
+**Sending at the threshold.** A busy session gets the text queued: Claude Code shows `Queued`, and runs the queued `/compact` as a command when the turn ends. Waiting for an idle moment instead can take longer than the whole check gap. A draft, an overlay or copy mode blocks the send; the watcher logs `not sent this check, <reason>` and tries again at the next short check. Before it types, it skips when a `/compact` is already queued in the pane (a `❯ /compact` line with `Queued` under it) and when a compact ran during the focus call, so a manual send and the watcher never compact twice.
+
+After a send the watcher logs `compact confirmed: pre -> post` or a WARNING (it waits 15 minutes after an idle send, `--queue-wait` seconds, default 2 hours, after a queued one). A logged `sent` line proves only that keys were typed. The compact ran only when a new `compact_boundary` row appears in the transcript. If the send arrived as pasted text, the watcher logs a WARNING and the next short check sends again.
 
 ## Sending a long slash command
 
@@ -69,7 +75,9 @@ Two orders fail. `/compact` with no space glues the paste to the word (`/compact
 
 `send.sh` checks the prompt before Enter (the command word must still be there) and after Enter (the prompt must be empty). Each check looks up to 5 times, 1 second apart: a capture taken while the screen redraws (a new turn, subagent output) can miss the prompt line. On a failure it clears the prompt and exits 5. `C-u` deletes one wrapped line only, so the clear repeats `End` `C-u` until the prompt is empty. Two presses on a 6-line text left 4 lines behind, cut mid-sentence, in the user's prompt. To check a manual send, read the transcript, not the pane: a `compact_boundary` row means it ran, and a user row that starts with `<pasted_content>` followed by `/compact` means it did not.
 
-**Report after each check:** `CronCreate` a recurring job 3-5 minutes after each check time (for example, watcher started at :48 with a 30 min interval → cron `52,22`). It reads the new log lines and tells the user in 1-3 lines: context %, whether a send happened, and any "skip" or error line. If context is at or over the threshold with no send, capture the pane with `-e`, find the cause and fix it. Cron jobs last only while this session is open and expire after 7 days. Tell the user this.
+**Report job (visibility only):** `CronCreate` a recurring job, every 30 minutes at an off minute. It reads the new log lines and tells the user in 1-3 lines: context %, whether a send happened, and any "not sent" or WARNING line. It also checks that the watcher process lives; if not, it runs the command in `watch-<ID>.cmd` again inside the private tmux server and says so. If context is at or over the threshold with no send, capture the pane with `-e`, find the cause and fix it.
+
+A cron job lives only while your session is open and expires after 7 days, silently. When you create the report job, also create a one-shot renewal job for day 6 whose prompt creates a fresh report job and a fresh renewal job, then deletes the old report job. Tell the user both limits: the reports stop if your session closes, the watcher does not.
 
 ## Idle rules (why `send.sh` is shaped this way)
 
@@ -77,7 +85,7 @@ Two orders fail. `/compact` with no space glues the paste to the word (`/compact
 |---|---|
 | tmux `#{pane_in_mode}` = 1 (copy mode, the user scrolled back) | Busy. `capture-pane` still shows the normal screen, but typed keys run as copy-mode commands, so the text is lost and tmux prints `not in a mode` for each key. |
 | Registry `status` | **No.** It stays `busy` while background agents run, even when the prompt is free. |
-| `esc to interrupt` or a spinner line `… (1m 5s` | Busy. |
+| `esc to interrupt` or a spinner line `… (1m 5s` | Busy. `send.sh --queue` types anyway: the text waits in the queue and runs at the end of the turn. |
 | `Esc to close` or a permission question | Overlay open. The keys would go into the overlay. |
 | Text after `❯` | Draft, **unless it is dim** (`ESC[2m`). Dim text is a placeholder suggestion. Strip it before you test. |
 | Status-line % | **No.** It sometimes disappears. Use transcript usage. |
@@ -90,6 +98,8 @@ Two orders fail. `/compact` with no space glues the paste to the word (`/compact
 - **Joined log reasons.** Each skip has its own reason (`working`, `typed draft in prompt`, `overlay…`). Read the reason before you "fix" the timing.
 - **A `sent` line taken as a compact.** It only means keys went out. Before you report a compact, find the new `compact_boundary` row, and check its time is after the send: a later manual compact also satisfies a count-only check.
 - **Matching `❯ ` with a plain space.** Claude Code puts a no-break space (bytes `c2 a0`) after the `❯`. A check for `❯ /compact ` then never matches, and every send fails before Enter. `send.sh` turns it into a plain space. Check with `xxd` before you trust a match on the prompt line.
+- **Finding the watcher with `pgrep -f watch.sh`.** The tmux server's own command line also holds the watcher's start command, so the first match can be the server. Match `^bash .*watch.sh --session-id <ID>`.
+- **Killing a `send.sh` that has a `sleep` child.** The orphaned `sleep` keeps the watcher's command substitution open until it ends. Kill the `sleep` first, then `send.sh`.
 - **Filtering the transcript by time in the wrong zone.** Transcript timestamps are UTC. A local-time filter can skip the compact you are looking for.
 - **A real draft blocks every check.** Tell the user once which pane holds it. After that, report `blocked by your draft` in one line. Do not repeat the full explanation.
 - **Typing with a real draft present** adds your text to the user's draft. Never clear a draft without asking.

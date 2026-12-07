@@ -124,6 +124,16 @@ Prefer, in order: a real class, struct or interface, then a type alias, then a b
 
 With an LSP or treesitter in the loop this stops being decoration and becomes the mechanism: the docs arrive with the symbol instead of only when someone chooses to open the defining file. Don't bet on "a better model will just infer it" — a local convention like `created_by` = Cognito sub is not inferable at any capability level. Better inference makes a model better at *using* documented facts, not at guessing undocumented ones.
 
+## 6. Names and types first, a comment for the rest
+
+**Good names and good types carry the meaning. What is still not obvious deserves a comment.**
+
+- Make the code say it first: a name that tells what the thing is, a type that tells what the value is.
+- What a reader cannot get from the names and types gets a comment: why it is done this way, a constraint, a trap.
+- A comment that repeats the code is noise. Fix the name or delete the comment.
+- Docstrings and doc comments as a habit belong to the past: no summary line that repeats the name, no parameter list that repeats the signature.
+- A fact about a whole function or type that is not obvious still goes in the doc-comment position, because editor hover shows it at every use. It states that fact and nothing else.
+
 ---
 
 **These guidelines are working if:** fewer unnecessary changes in diffs, fewer rewrites due to overcomplication, and clarifying questions come before implementation rather than after mistakes.

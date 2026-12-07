@@ -1,6 +1,6 @@
 ---
 name: python
-description: Use when writing, editing, reviewing or debugging any Python code, and when planning, specifying or designing a change in a Python-heavy project before any code exists: an implementation plan, a spec, an ADR, a ticket breakdown, a data-shape or API-contract decision. Covers typing a value that crosses a function or module edge, choosing between pydantic, dataclass, NamedTuple, TypedDict and NewType, converting a dict to a model or a str to a datetime, deciding what check proves a Python change is done, and a Python test that misbehaves after a file was edited and restored.
+description: Use when writing, editing, reviewing or debugging any Python code, and when planning, specifying or designing a change in a Python-heavy project before any code exists: an implementation plan, a spec, an ADR, a ticket breakdown, a data-shape or API-contract decision. Covers typing a value that crosses a function or module edge, choosing between pydantic, dataclass, NamedTuple, TypedDict and NewType, converting a dict to a model or a str to a datetime, a value that can come from several places, a fallback chain, a lookup that returns None on error, a branch on message text, an import of an underscore-private name from another module, deciding what check proves a Python change is done, and a Python test that misbehaves after a file was edited and restored.
 ---
 
 # Python
@@ -9,6 +9,76 @@ Two principles run through everything below.
 
 1. **A value that crosses a function signature or module edge with an untyped shape is a finding.** `dict` in, `dict` out, and a reader must execute the code in their head to learn which keys exist. The type is real but written nowhere, so there is nothing to open and nothing to grep. The same defect at smaller scale: a `str` that holds a date, a duration or an ID with a fixed grammar.
 2. **A type change is a behaviour change until proven otherwise.** Swapping `dict` for a model, or `str` for `datetime`, reads as a refactor and is not one. The proof is enumerating every construction site and every read site. Cannot enumerate them, propose the change instead of applying it.
+
+## Five mental models
+
+Each model has a question to ask of any function, written or reviewed. The symptoms under it are examples. The question also finds the symptom nobody listed.
+
+### 1. Edges translate, the core does not
+
+The outside world is untidy: several spellings of one key, optional fields, dates as strings, wire codes. One function at the edge converts it to domain types on the way in. One function at the edge converts results and errors to the wire format on the way out. The code between them sees domain types only.
+
+**Ask:** how many places know the wire format?
+
+Symptoms: a raw key read deep inside the logic. The same field read under two spellings in two functions. A storage or domain function that builds a wire response.
+
+### 2. A value is decided once
+
+One function owns the answer to "what is X here". The order of its sources is a rule, and that rule is written in one place. After that the value travels as an argument. No later code asks again, and no later code rebinds the name with another guess. A required value that no source holds raises. A default is for a value that is optional by design.
+
+Configuration read from a flag, then the environment, then a file, then a default is this model done right, when one resolver returns one resolved object.
+
+**Ask:** from this line, how many places must I read to know where the value came from? The answer is one.
+
+Symptoms: an `or` chain over several sources at the place of use. A name refilled later because it was empty. An optional parameter that the callee fills from somewhere else. Two resolvers for one value that try the sources in different orders.
+
+### 3. Each outcome has its own representation
+
+Absent, empty, failed and denied are different outcomes. When the caller must act differently on two of them, the function returns or raises differently for each. `None` has one meaning per function, and that meaning is "not there". A failure raises.
+
+**Ask:** from the result alone, can the caller tell what happened?
+
+Symptoms: a broad `except` that returns `None`, an empty list or `False`. An outage reported as "not found" or "no results". A sentinel that a valid value could equal, such as `-1` or `"unknown"`. A truthiness test where `0`, `""` or an empty list is a valid value.
+
+Models 2 and 3 fail together. A fallback chain needs "missing" to be cheap, and a lookup that returns `None` on any error makes it cheap.
+
+### 4. Code decides on types, prose is for people
+
+Anything a program branches on is data with a type: an enum, a `Literal`, a class, a field of an exception. Text written for a person (an error message, a log line, a label) is never read back by code. This is principle 1 applied to control flow: a status or a kind inside message text is an untyped payload.
+
+**Ask:** if someone rewords this message, does behaviour change?
+
+Symptoms: a substring test on an exception message. A status, an error kind or a retry decision carried inside message text. A mode held as a bare `str` and compared with literals in several places. The kind of an ID learned from its prefix.
+
+### 5. A module has one role and a declared interface
+
+A module is an entry point or a library. A framework, a scheduler or a shell runs an entry point: a view, a handler, a command, a script. Other code imports a library. Entry points import libraries, and nothing imports an entry point. A leading underscore says the name can change without notice, so the name stays inside its module. A helper that two modules need moves to a library module under a public name. `__init__.py` holds exports and no logic.
+
+**Ask:** can I rename a private name without a search across the package?
+
+A command that uses a view module as its library:
+
+```python
+# reports/cli.py
+from orders.views import _line_total, create_order
+
+total = sum(_line_total(line) for line in lines)
+create_order(FakeRequest(body=row))  # a fake request, built to reuse a view
+```
+
+The same logic in libraries, with both entry points as callers:
+
+```python
+# orders/pricing.py
+def line_total(line: OrderLine) -> Decimal: ...
+
+# orders/service.py
+def create_order(*, customer: CustomerId, lines: list[OrderLine]) -> Order: ...
+
+# orders/views.py and reports/cli.py
+from orders.pricing import line_total
+from orders.service import create_order
+```
 
 ## Typing ladder
 
@@ -38,6 +108,7 @@ In rough order of severity:
 7. A name that lies about its type: `id` holding an object, `count` holding a list.
 8. Field knowledge in a trailing `#` comment, or in a docstring field table on a new class.
 9. Positional construction of a dataclass or model with three or more fields.
+10. A docstring that repeats the name or the signature, or a trap with no comment on it.
 
 ## What not to flag
 
@@ -61,6 +132,45 @@ A serialisation layer that refuses `datetime` is a conversion point, not a block
 The format is forced only when the type IS the wire shape: a `TypedDict` fed straight into a storage call, or one describing a row exactly as read back. Typing `datetime` there is false at runtime in both directions. The honest move is a pair: `NewType` on the storage shape, plus a domain type carrying a real `datetime`, converted once. A `str` everywhere is what you get by skipping the pair.
 
 **Semantics come from the producer.** A value's type is what it is, not what its readers need. A consumer that behaves the same on a hash, a counter or a timestamp tells you about the consumer, not the value. Counting call sites that compare or sort answers "what breaks if I change this?", not "what is this?".
+
+## Names and types first, a comment for the rest
+
+Good names and good types carry the meaning. What is still not obvious deserves a comment. A docstring is written under the same rule as any comment, so most functions and classes have none.
+
+| What is not obvious | Where it goes |
+|---|---|
+| a fact about one field | its annotation, see the next section |
+| a fact about a whole function or class: what it raises, a side effect, an order it relies on | a docstring that states that fact and nothing else. Editor hover shows it at every call site; a `#` comment above the `def` shows nowhere |
+| why a line or block is written this way: a constraint, a trap | a `#` comment on the line above |
+
+A docstring that repeats the signature, and a trap with no comment:
+
+```python
+def soonest_arrival(shipments: Iterable[Shipment]) -> Shipment:
+    """Return the shipment that arrives soonest.
+
+    Args:
+        shipments: The shipments to search.
+
+    Returns:
+        The shipment with the earliest eta.
+
+    Raises:
+        ValueError: If no shipment is left.
+    """
+    live = (s for s in shipments if s.eta.year < 9999)
+    return min(live, key=lambda s: s.eta)
+```
+
+The same function with only what its name and types cannot say:
+
+```python
+def soonest_arrival(shipments: Iterable[Shipment]) -> Shipment:
+    """Raises ValueError when no shipment is left."""
+    # The carrier reports a cancelled parcel with an eta in year 9999.
+    live = (s for s in shipments if s.eta.year < 9999)
+    return min(live, key=lambda s: s.eta)
+```
 
 ## Field meaning goes in the annotation
 
@@ -113,7 +223,7 @@ No docstring is left: the table moved into the annotations, and "One parcel hand
 
 On a pydantic model write the note as `pydantic.Field(description="...")` inside `Annotated`, and it also reaches the JSON schema.
 
-**The second choice is the class docstring.** Where the surrounding code already describes fields in class docstrings, keep that form, and give a new field a row there: one class, one form.
+**The older form is a field table in the class docstring.** Where the surrounding code already describes fields that way, keep that form, and give a new field a row there: one class, one form.
 
 ```python
 class OrderRecord(t.TypedDict):
@@ -131,7 +241,7 @@ class OrderRecord(t.TypedDict):
 
 The table lists only the fields whose names hide something: an opaque ID behind a human-sounding name, a value changed outside this code path, a field that doubles as a key seed. `order_id: str` needs no row.
 
-**A trailing `#` comment is never the place.** It reaches no tool at all. What each form reaches, checked with pyright hover:
+**A trailing `#` comment is never the place for a field fact.** It reaches no tool at all. What each form reaches, checked with pyright hover:
 
 | The fact sits in | Editor hover | Runtime |
 |---|---|---|

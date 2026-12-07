@@ -43,10 +43,6 @@ if command -sq direnv
     direnv hook fish | source
 end
 
-if command -sq aichat
-    alias ai='aichat'
-end
-
 alias killchrome="ps ux | grep '[C]hrome Helper (Renderer) --type=renderer' | grep -v extension-process | tr -s ' ' | cut -d ' ' -f2 | xargs kill"
 
 # load_nvm

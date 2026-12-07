@@ -291,6 +291,22 @@ Apply via `"marks"` array on text nodes:
 
 Combine marks: `"marks": [{"type": "strong"}, {"type": "code"}]`
 
+## Common pattern: Schematic
+
+A text picture of the thing the ticket is about (the **Picture** block of `styles.md`): a `codeBlock` with language `text`, so Jira shows it in a fixed-width font and keeps every space. One line of plain text may follow it, to say what to look at.
+
+```json
+{"type": "paragraph", "content": [{"type": "text", "text": "Picture:", "marks": [{"type": "strong"}]}]},
+{"type": "codeBlock", "attrs": {"language": "text"}, "content": [{"type": "text", "text":
+"TODAY                         WANTED\n\n[checkout] --> [orders db]     [checkout] --> [orders db]\n                   ^                              ^\n[webhook] ---------+  no row:   [webhook] ---------+  no row:\n                      dropped                        retry queue"}]},
+{"type": "paragraph", "content": [{"type": "text", "text": "The webhook can land before the order row exists."}]}
+```
+
+- The whole picture is ONE text node. Line breaks are real newline characters inside it (`\n` in the JSON string); a `codeBlock` takes no marks and no `hardBreak`.
+- Build the picture as a normal multi-line string in the script and let `json.dumps` escape it. Never hand-escape.
+- ASCII only, 60 columns at most. Tabs break the alignment: spaces only.
+- A before-and-after of the same properties of several things is an ADF `table` (see Table), not a schematic.
+
 ## Common pattern: Acceptance Criteria
 
 Green success panel with bold header + bullet list:

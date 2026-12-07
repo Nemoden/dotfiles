@@ -197,6 +197,7 @@ A body is a set of **blocks** (What, Why, What happens, Options, Workaround toda
   - **Derivable** → cut, unless pivotal (outcome-changing decision, a constraint the repo cannot show, irreversible or mission-critical).
 
   Re-run only for a ticket that changed.
+- **Show it when it has a shape.** Before the proposal line, ask of every ticket: does the story have parts that act in order, states with moves between them, a layout before and after, or things joined by links? Did the user ask for a visual? One yes adds the **Picture** block (`+Picture` on the proposal line): a small text schematic or a table, drawn as [references/styles.md](references/styles.md) says. A body with a Picture goes as rich ADF at any density.
 - Silence is yes. The user edits in the same words ("nano, add What happens"); recompose and go on. Never ask block by block.
 - The user's own words win: "super concise" is nano, "full write-up" is full.
 - Blocks keep catalogue order whatever the set.

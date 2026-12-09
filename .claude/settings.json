@@ -3,7 +3,8 @@
   "env": {
     "CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN": "1",
     "CLAUDE_CODE_ENABLE_TELEMETRY": "0",
-    "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1"
+    "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1",
+    "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE": "0"
   },
   "includeCoAuthoredBy": false,
   "permissions": {
@@ -37,6 +38,16 @@
           {
             "type": "command",
             "command": "rtk hook claude"
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/block-pr-session-link.sh",
+            "timeout": 5
           }
         ]
       }
@@ -124,7 +135,9 @@
     "superpowers@claude-plugins-official": true,
     "ralph-loop@claude-plugins-official": false,
     "logo-design@logo-design-skill": false,
-    "telemetry@builtin": false
+    "telemetry@builtin": false,
+    "pyright-lsp@claude-plugins-official": true,
+    "typescript-lsp@claude-plugins-official": true
   },
   "extraKnownMarketplaces": {
     "superpowers-marketplace": {
@@ -146,10 +159,14 @@
   "modelSettings": {
     "claude-opus-5-5": {
       "effortLevel": "high"
+    },
+    "claude-fable-5-2": {
+      "effortLevel": "high"
     }
   },
   "skipDangerousModePermissionPrompt": true,
   "skipWorkflowUsageWarning": true,
+  "idleCompaction": false,
   "agentPushNotifEnabled": true,
   "skipAutoPermissionPrompt": true,
   "thinking": {

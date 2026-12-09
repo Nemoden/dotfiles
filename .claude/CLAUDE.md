@@ -191,6 +191,7 @@ If `~/Projects/_llms` exists, it holds local snapshots of LLM-oriented vendor do
 - Open every PR as a draft (`gh pr create --draft`). I mark it ready myself.
 - The utter bare minimum for PR description is: WHAT changed and WHY
 - When the change has a flow, stages or parts that act in order, the PR description carries a mermaid diagram (use the `mermaid` skill: colour by role, a short legend under it). Update the diagram whenever the PR grows. Skip it for a change with no flow.
+  - **The PR diagram is HIGH LEVEL.** A reader must tell at a glance what the PR changes: a handful of boxes (roughly 5 to 10), the flow before and after or the new parts marked as new, no function names, settings keys, stored-object names, error codes or retry paths. Detail goes in the prose below the diagram, never in the diagram.
 - Never comment under my name without asking persmission to do so first
 - **Review comments carry a ```suggestion block whenever the fix is applicable.** Prose says why, the block makes it one click. A comment that describes an edit without offering it makes the author retype what you already worked out.
   - The block replaces **exactly the anchored lines**, so the replacement must carry the file's real indentation, copied from the anchor - not re-typed.

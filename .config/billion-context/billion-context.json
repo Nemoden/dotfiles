@@ -1,0 +1,9 @@
+{
+  "providers": {
+    "https://api.anthropic.com": {
+      "models": {
+        "claude-fable-5-2": { "context": 1000000 }
+      }
+    }
+  }
+}

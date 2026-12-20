@@ -1,0 +1,4 @@
+interface:
+  display_name: "Run a Premortem"
+  short_description: "Anticipate likely failures and act on them early"
+  default_prompt: "Use $run-premortem to imagine this plan failed, identify the likely causes, and suggest actions for this week."

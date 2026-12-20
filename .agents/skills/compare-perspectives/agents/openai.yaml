@@ -1,0 +1,4 @@
+interface:
+  display_name: "Decision Roundtable"
+  short_description: "Compare viewpoints on a difficult decision"
+  default_prompt: "Use $compare-perspectives to weigh the options and recommend one based on my priorities."

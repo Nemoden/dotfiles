@@ -1,0 +1,4 @@
+interface:
+  display_name: "Plan Backward"
+  short_description: "Work back from a goal to milestones and actions"
+  default_prompt: "Use $plan-backward to turn my goal and deadline into milestones and give me one action for today."

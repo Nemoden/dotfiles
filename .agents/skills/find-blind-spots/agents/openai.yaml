@@ -1,0 +1,4 @@
+interface:
+  display_name: "Find Blind Spots"
+  short_description: "Find gaps and assumptions in your understanding"
+  default_prompt: "Use $find-blind-spots to review my reasoning and ask me one question that exposes the biggest gap."

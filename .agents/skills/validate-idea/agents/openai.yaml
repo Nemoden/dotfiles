@@ -1,0 +1,4 @@
+interface:
+  display_name: "Validate an Idea"
+  short_description: "Stress-test an idea and find the next useful test"
+  default_prompt: "Use $validate-idea to assess this idea and find the smallest test that could change the decision."

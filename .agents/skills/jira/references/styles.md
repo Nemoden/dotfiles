@@ -18,26 +18,27 @@ Blocks always appear in this order, whichever are present. A reader finds **Work
 
 | # | Label | Include when | Content |
 |---|---|---|---|
-| 1 | **\<Term\>:** | the story depends on a word the reader may not know | plain definition of that word, before it carries weight. The label is the term itself (`**Lost answer:**`) |
-| 2 | **What:** | always | the target end state and the current behaviour, anchored: product area plus one searchable starting point (function, type, route, state or screen) |
-| 3 | **Why:** | always | who hits what, and what it costs them |
-| 4 | **Background:** | history explains the current shape | how it got this way, one or two facts, no session story |
-| 5 | **What happens:** | the cause is a chain of events | cause to effect, step by step: action, what the code reads, wrong conclusion, lasting effect |
-| 6 | **Picture:** | the story has a shape words walk around: two or more named parts that act in order, named states and the moves between them, a layout before and after, or cards, keys or tables joined by links; also whenever the user asks for a visual | a small text schematic in a fixed-width block, then at most one line that says what to look at. It replaces the prose of **What happens** when both say the same thing |
-| 7 | **Root cause:** | the cause is known and the chain does not show it | one or two sentences |
-| 8 | **If not done:** | the cost of waiting is not obvious | what gets worse, and when |
-| 9 | **Workaround today:** | a person has a way out now | the way out, and its cost |
-| 10 | **Tempting fix that fails:** | a reader would try an obvious fix that breaks | the fix, and the new failure it causes |
-| 11 | **Options:** | the fix is not chosen yet | bullets, `<option>: <what it changes>`; say "pick one or combine" when both work |
-| 12 | **Strategy:** | phase order matters | ordered phases: audit before delete, migrate before remove |
-| 13 | **Fix:** | the fix is chosen | the decision and the pattern, where the codebase already uses it. Never steps an agent would find alone |
-| 14 | **Out of scope:** | a reader would assume it is in scope | the item, and where it goes instead |
-| 15 | **Risks:** | the change can break something or cannot be undone | the risk, and the rollback or guard |
-| 16 | **Open questions:** | a decision the assignee must not make alone | the question, and who answers it |
-| 17 | **Done when:** | always; at nano it folds into **What** as an observable end state | a check a reviewer can run or observe, never "works" |
-| 18 | **Evidence:** | a probe, a log or a measurement backs a claim | what ran, and the output that matters; timestamp or request id if the source ages out |
-| 19 | **Code:** | real code says it better than prose | one small real excerpt, original comments kept, cited by function name |
-| 20 | **References:** | tickets, PRs, docs, dashboards support the body | one per line, each with what it shows |
+| 1 | **Regression warning:** | the change can make something that works today work worse: it alters a path in use, a shared helper, a data shape, wording people rely on, or its deploy ships more than this change; and above all when no automated test would catch the regression | what may regress and for whom; what the automated checks do not cover; the manual check that does (old against new on the same inputs, an eval, a replay, a click-through), who runs it, and the bar that passes. Rendered as a yellow `warning` panel at every density. It is the first block of the body: trackers often show only the top of a long description until the reader expands it, and the warning must be read before anything else |
+| 2 | **\<Term\>:** | the story depends on a word the reader may not know | plain definition of that word, before it carries weight. The label is the term itself (`**Lost answer:**`) |
+| 3 | **What:** | always | the target end state and the current behaviour, anchored: product area plus one searchable starting point (function, type, route, state or screen) |
+| 4 | **Why:** | always | who hits what, and what it costs them |
+| 5 | **Background:** | history explains the current shape | how it got this way, one or two facts, no session story |
+| 6 | **What happens:** | the cause is a chain of events | cause to effect, step by step: action, what the code reads, wrong conclusion, lasting effect |
+| 7 | **Picture:** | the story has a shape words walk around: two or more named parts that act in order, named states and the moves between them, a layout before and after, or cards, keys or tables joined by links; also whenever the user asks for a visual | a small text schematic in a fixed-width block, then at most one line that says what to look at. It replaces the prose of **What happens** when both say the same thing |
+| 8 | **Root cause:** | the cause is known and the chain does not show it | one or two sentences |
+| 9 | **If not done:** | the cost of waiting is not obvious | what gets worse, and when |
+| 10 | **Workaround today:** | a person has a way out now | the way out, and its cost |
+| 11 | **Tempting fix that fails:** | a reader would try an obvious fix that breaks | the fix, and the new failure it causes |
+| 12 | **Options:** | the fix is not chosen yet | bullets, `<option>: <what it changes>`; say "pick one or combine" when both work |
+| 13 | **Strategy:** | phase order matters | ordered phases: audit before delete, migrate before remove |
+| 14 | **Fix:** | the fix is chosen | the decision and the pattern, where the codebase already uses it. Never steps an agent would find alone |
+| 15 | **Out of scope:** | a reader would assume it is in scope | the item, and where it goes instead |
+| 16 | **Risks:** | the change cannot be undone, or can fail in a way that is not a regression of today's behaviour (an outage, lost data) | the risk, and the rollback or guard |
+| 17 | **Open questions:** | a decision the assignee must not make alone | the question, and who answers it |
+| 18 | **Done when:** | always; at nano it folds into **What** as an observable end state | a check a reviewer can run or observe, never "works" |
+| 19 | **Evidence:** | a probe, a log or a measurement backs a claim | what ran, and the output that matters; timestamp or request id if the source ages out |
+| 20 | **Code:** | real code says it better than prose | one small real excerpt, original comments kept, cited by function name |
+| 21 | **References:** | tickets, PRs, docs, dashboards support the body | one per line, each with what it shows |
 
 ## Density
 
@@ -46,6 +47,8 @@ Blocks always appear in this order, whichever are present. A reader finds **Work
 | **nano** | one line | markdown; no Done when label, the end state sits in What |
 | **brief** | one to four lines | markdown |
 | **full** | paragraphs where needed | rich ADF; Done when as the green success panel (`references/adf.md`); Evidence, Code and References follow "Refs / Sources section" and "Code excerpts" in SKILL.md |
+
+A **Regression warning** is never trimmed by density: at nano it is the one block allowed past a line, and the body goes as rich ADF so the panel renders.
 
 A **Picture** keeps its lines at every density: at nano it is the one block longer than a line, and it stays under 8 lines there. A body with a Picture goes to Jira as rich ADF whatever its density, because a plain-text body loses the fixed-width font and the picture falls apart: the picture is a `codeBlock`, labels are bold, names carry the `code` mark (`references/adf.md`, "Common pattern: Schematic").
 
@@ -79,7 +82,7 @@ One line per ticket, before any create call:
 <title or key>: <preset> · <density> · <+block> <-block>
 ```
 
-- `+` adds a catalogue block whose "include when" holds for this ticket (check **Picture** for every ticket: it is in no preset, so it only ever arrives by `+`); `-` drops a preset block that has nothing true to say. A `-` never removes floor content: if the user drops a block that carries it, move that content into **What**.
+- `+` adds a catalogue block whose "include when" holds for this ticket (check **Picture** and **Regression warning** for every ticket: they are in no preset, so they only ever arrive by `+`); `-` drops a preset block that has nothing true to say. A `-` never removes floor content: if the user drops a block that carries it, move that content into **What**.
 - Several tickets: one line each, in the same pre-create summary as labels and sprint.
 - The user answers in the same words: "nano, add What happens", "drop Options". Recompose and go on. Ask nothing per block.
 

@@ -156,7 +156,7 @@
   },
   "outputStyle": "terse-explainer",
   "alwaysThinkingEnabled": false,
-  "effortLevel": "high",
+  "effortLevel": "medium",
   "modelSettings": {
     "claude-opus-5-6": {
       "effortLevel": "medium"

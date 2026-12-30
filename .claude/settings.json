@@ -158,8 +158,11 @@
   "alwaysThinkingEnabled": false,
   "effortLevel": "high",
   "modelSettings": {
+    "claude-opus-5-6": {
+      "effortLevel": "medium"
+    },
     "claude-opus-5-5": {
-      "effortLevel": "high"
+      "effortLevel": "medium"
     },
     "claude-fable-5-2": {
       "effortLevel": "high"

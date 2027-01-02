@@ -122,7 +122,7 @@ USAGE_CACHE="$HOME/.cache/statusline-usage.json"
 CACHE_MAX_AGE=180
 
 CACHE_AGE=$CACHE_MAX_AGE
-[ -f "$USAGE_CACHE" ] && CACHE_AGE=$(( $(date +%s) - $(stat -f %m "$USAGE_CACHE" 2>/dev/null || echo 0) ))
+[ -f "$USAGE_CACHE" ] && CACHE_AGE=$(( $(date +%s) - $(/usr/bin/stat -f %m "$USAGE_CACHE" 2>/dev/null || echo 0) ))
 
 if [ "$CACHE_AGE" -ge "$CACHE_MAX_AGE" ]; then
     CREDS=$(security find-generic-password -s "Claude Code-credentials" -w 2>/dev/null)
@@ -134,8 +134,9 @@ if [ "$CACHE_AGE" -ge "$CACHE_MAX_AGE" ]; then
     TOKEN=$(printf %s "$CREDS" | jq -r '.claudeAiOauth.accessToken // empty' 2>/dev/null)
     if [ -n "$TOKEN" ]; then
         mkdir -p "$(dirname "$USAGE_CACHE")"
-        FRESH=$(curl -sf -m 5 \
-            -H "Authorization: Bearer $TOKEN" \
+        # Header goes through stdin: curl arguments are visible in `ps`
+        FRESH=$(printf 'Authorization: Bearer %s\n' "$TOKEN" | curl -sf -m 5 \
+            -H @- \
             -H "anthropic-beta: oauth-2025-04-20" \
             "https://api.anthropic.com/api/oauth/usage" 2>/dev/null)
         if printf %s "$FRESH" | jq -e '.five_hour' >/dev/null 2>&1; then
